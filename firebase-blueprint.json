@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "IphoneUnit": {
+      "title": "IphoneUnit",
+      "description": "Inventory unit of an iPhone available for rent with photo thumbnail, hourly/daily pricing, and availability status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "series": { "type": "string", "description": "iPhone model series (e.g. iPhone XR, 11, 11 Pro, 12, 12 Pro, 13, 13 Pro, 14 Pro, 15)" },
+        "unitCode": { "type": "string", "description": "Unique unit code or SKU (e.g. XR-01, 15-01)" },
+        "color": { "type": "string", "description": "Device color finish" },
+        "storageGb": { "type": "integer", "description": "Storage capacity in GB" },
+        "batteryHealth": { "type": "integer", "description": "Battery health percentage (50-100)" },
+        "price6Hours": { "type": "integer", "description": "Rental price for 6 hours in IDR" },
+        "price12Hours": { "type": "integer", "description": "Rental price for 12 hours in IDR" },
+        "price24Hours": { "type": "integer", "description": "Rental price for 24 hours in IDR" },
+        "priceDaily": { "type": "integer", "description": "Per-day rental price in IDR for multi-day daily packages" },
+        "status": {
+          "type": "string",
+          "enum": ["READY", "RENTED", "MAINTENANCE"],
+          "description": "Current operational status of the unit"
+        },
+        "photoBase64": { "type": "string", "description": "Optional compressed JPEG thumbnail encoded as base64" },
+        "notes": { "type": "string", "description": "Optional condition notes or accessories included" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "userId",
+        "series",
+        "unitCode",
+        "color",
+        "storageGb",
+        "batteryHealth",
+        "price6Hours",
+        "price12Hours",
+        "price24Hours",
+        "priceDaily",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RentalTransaction": {
+      "title": "RentalTransaction",
+      "description": "POS rental order or scheduled booking with 6h/12h/24h/daily duration, Pick Up or COD fulfillment, and Bluetooth receipt metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "invoiceNumber": { "type": "string", "description": "POS receipt invoice number" },
+        "unitId": { "type": "string", "description": "Document ID of the rented IphoneUnit" },
+        "unitSeries": { "type": "string", "description": "Snapshot of iPhone series" },
+        "unitCode": { "type": "string", "description": "Snapshot of unit code" },
+        "unitColor": { "type": "string", "description": "Snapshot of unit color" },
+        "unitPhotoBase64": { "type": "string", "description": "Optional snapshot of unit photo thumbnail" },
+        "customerName": { "type": "string", "description": "Renter full name" },
+        "customerPhone": { "type": "string", "description": "Renter WhatsApp/phone number" },
+        "collateralType": { "type": "string", "description": "Guarantee/collateral left by customer (e.g. KTP Asli, SIM, Deposit)" },
+        "durationPackage": {
+          "type": "string",
+          "enum": ["HOURS_6", "HOURS_12", "HOURS_24", "DAILY"],
+          "description": "Selected rental duration tier"
+        },
+        "durationDays": { "type": "integer", "description": "Number of days if DAILY package, 0 otherwise" },
+        "durationHours": { "type": "integer", "description": "Total duration in hours" },
+        "startTimeMillis": { "type": "integer", "description": "Rental start epoch milliseconds" },
+        "endTimeMillis": { "type": "integer", "description": "Rental return epoch milliseconds" },
+        "fulfillmentMethod": {
+          "type": "string",
+          "enum": ["PICK_UP", "COD"],
+          "description": "PICK_UP at store or COD delivery"
+        },
+        "codAddress": { "type": "string", "description": "Optional COD delivery address" },
+        "codLatitude": { "type": "number", "description": "Optional COD delivery latitude" },
+        "codLongitude": { "type": "number", "description": "Optional COD delivery longitude" },
+        "codFee": { "type": "integer", "description": "COD delivery fee in IDR" },
+        "rentalPrice": { "type": "integer", "description": "Base rental fee in IDR" },
+        "discount": { "type": "integer", "description": "Discount amount in IDR" },
+        "totalPrice": { "type": "integer", "description": "Final total payable in IDR" },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["PAID", "DP", "COD_PENDING"],
+          "description": "Payment status"
+        },
+        "paidAmount": { "type": "integer", "description": "Amount paid upfront in IDR" },
+        "bookingStatus": {
+          "type": "string",
+          "enum": ["BOOKED", "ACTIVE", "COMPLETED", "CANCELLED"],
+          "description": "Lifecycle state of the rental/booking"
+        },
+        "notes": { "type": "string", "description": "Optional order or courier notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "userId",
+        "invoiceNumber",
+        "unitId",
+        "unitSeries",
+        "unitCode",
+        "unitColor",
+        "customerName",
+        "customerPhone",
+        "collateralType",
+        "durationPackage",
+        "durationDays",
+        "durationHours",
+        "startTimeMillis",
+        "endTimeMillis",
+        "fulfillmentMethod",
+        "codFee",
+        "rentalPrice",
+        "discount",
+        "totalPrice",
+        "paymentStatus",
+        "paidAmount",
+        "bookingStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Store profile, Pick Up address, default COD fee, and thermal receipt footer configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "storeName": { "type": "string", "description": "Store display name for receipts" },
+        "storeAddress": { "type": "string", "description": "Store Pick Up address" },
+        "storePhone": { "type": "string", "description": "Store contact phone/WhatsApp" },
+        "storeLat": { "type": "number", "description": "Optional store latitude" },
+        "storeLng": { "type": "number", "description": "Optional store longitude" },
+        "receiptFooter": { "type": "string", "description": "Footer message printed on Bluetooth receipts" },
+        "defaultCodFee": { "type": "integer", "description": "Default COD delivery fee in IDR" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on last update" }
+      },
+      "required": [
+        "userId",
+        "storeName",
+        "storeAddress",
+        "storePhone",
+        "receiptFooter",
+        "defaultCodFee",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/units/{unitId}": {
+      "schema": { "$ref": "#/entities/IphoneUnit" },
+      "description": "Per-owner iPhone rental inventory units"
+    },
+    "/users/{userId}/rentals/{rentalId}": {
+      "schema": { "$ref": "#/entities/RentalTransaction" },
+      "description": "Per-owner iPhone rental transactions and 30-day bookings"
+    },
+    "/users/{userId}/store_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Per-owner store profile and Bluetooth receipt configuration"
+    }
+  }
+}

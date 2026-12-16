@@ -1,0 +1,6 @@
+{
+  "name": "Sewa iPhone Easy",
+  "description": "Aplikasi kasir sewa iPhone Easy dengan manajemen stok & foto unit, jadwal harian 30 hari realtime, paket durasi 6/12/24 jam & harian, menu Pick Up & COD, serta cetak nota thermal Bluetooth.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

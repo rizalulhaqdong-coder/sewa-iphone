@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUnit(data, userId) {
+      return data.userId == userId &&
+        data.series is string && data.series.size() >= 1 && data.series.size() <= 40 &&
+        data.unitCode is string && data.unitCode.size() >= 1 && data.unitCode.size() <= 40 &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 40 &&
+        data.storageGb is int && data.storageGb > 0 && data.storageGb <= 2048 &&
+        data.batteryHealth is int && data.batteryHealth >= 50 && data.batteryHealth <= 100 &&
+        data.price6Hours is int && data.price6Hours >= 0 && data.price6Hours <= 50000000 &&
+        data.price12Hours is int && data.price12Hours >= 0 && data.price12Hours <= 50000000 &&
+        data.price24Hours is int && data.price24Hours >= 0 && data.price24Hours <= 50000000 &&
+        data.priceDaily is int && data.priceDaily >= 0 && data.priceDaily <= 50000000 &&
+        data.status in ['READY', 'RENTED', 'MAINTENANCE'] &&
+        (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 140000)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidRental(data, userId) {
+      return data.userId == userId &&
+        data.invoiceNumber is string && data.invoiceNumber.size() >= 3 && data.invoiceNumber.size() <= 40 &&
+        isValidId(data.unitId) &&
+        data.unitSeries is string && data.unitSeries.size() >= 1 && data.unitSeries.size() <= 40 &&
+        data.unitCode is string && data.unitCode.size() >= 1 && data.unitCode.size() <= 40 &&
+        data.unitColor is string && data.unitColor.size() >= 1 && data.unitColor.size() <= 40 &&
+        (!('unitPhotoBase64' in data) || (data.unitPhotoBase64 is string && data.unitPhotoBase64.size() <= 140000)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.customerPhone is string && data.customerPhone.size() >= 4 && data.customerPhone.size() <= 30 &&
+        data.collateralType is string && data.collateralType.size() >= 1 && data.collateralType.size() <= 60 &&
+        data.durationPackage in ['HOURS_6', 'HOURS_12', 'HOURS_24', 'DAILY'] &&
+        data.durationDays is int && data.durationDays >= 0 && data.durationDays <= 60 &&
+        data.durationHours is int && data.durationHours >= 1 && data.durationHours <= 1440 &&
+        data.startTimeMillis is int && data.startTimeMillis > 0 &&
+        data.endTimeMillis is int && data.endTimeMillis > data.startTimeMillis &&
+        data.fulfillmentMethod in ['PICK_UP', 'COD'] &&
+        (!('codAddress' in data) || (data.codAddress is string && data.codAddress.size() <= 300)) &&
+        (!('codLatitude' in data) || data.codLatitude is number) &&
+        (!('codLongitude' in data) || data.codLongitude is number) &&
+        data.codFee is int && data.codFee >= 0 && data.codFee <= 10000000 &&
+        data.rentalPrice is int && data.rentalPrice >= 0 && data.rentalPrice <= 100000000 &&
+        data.discount is int && data.discount >= 0 && data.discount <= 100000000 &&
+        data.totalPrice is int && data.totalPrice >= 0 && data.totalPrice <= 100000000 &&
+        data.paymentStatus in ['PAID', 'DP', 'COD_PENDING'] &&
+        data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= 100000000 &&
+        data.bookingStatus in ['BOOKED', 'ACTIVE', 'COMPLETED', 'CANCELLED'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidStoreSettings(data, userId) {
+      return data.userId == userId &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 60 &&
+        data.storeAddress is string && data.storeAddress.size() >= 1 && data.storeAddress.size() <= 200 &&
+        data.storePhone is string && data.storePhone.size() >= 4 && data.storePhone.size() <= 30 &&
+        (!('storeLat' in data) || data.storeLat is number) &&
+        (!('storeLng' in data) || data.storeLng is number) &&
+        data.receiptFooter is string && data.receiptFooter.size() <= 200 &&
+        data.defaultCodFee is int && data.defaultCodFee >= 0 && data.defaultCodFee <= 10000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/units/{unitId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(unitId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(unitId) &&
+        incoming().keys().hasAll([
+          'userId', 'series', 'unitCode', 'color', 'storageGb', 'batteryHealth',
+          'price6Hours', 'price12Hours', 'price24Hours', 'priceDaily', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'series', 'unitCode', 'color', 'storageGb', 'batteryHealth',
+          'price6Hours', 'price12Hours', 'price24Hours', 'priceDaily', 'status',
+          'photoBase64', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt <= request.time &&
+        isValidUnit(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(unitId) &&
+        isValidUnit(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'series', 'unitCode', 'color', 'storageGb', 'batteryHealth',
+            'price6Hours', 'price12Hours', 'price24Hours', 'priceDaily',
+            'status', 'photoBase64', 'notes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['photoBase64', 'updatedAt'])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(unitId);
+    }
+
+    match /users/{userId}/rentals/{rentalId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(rentalId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(rentalId) &&
+        incoming().keys().hasAll([
+          'userId', 'invoiceNumber', 'unitId', 'unitSeries', 'unitCode', 'unitColor',
+          'customerName', 'customerPhone', 'collateralType',
+          'durationPackage', 'durationDays', 'durationHours',
+          'startTimeMillis', 'endTimeMillis', 'fulfillmentMethod',
+          'codFee', 'rentalPrice', 'discount', 'totalPrice',
+          'paymentStatus', 'paidAmount', 'bookingStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'invoiceNumber', 'unitId', 'unitSeries', 'unitCode', 'unitColor', 'unitPhotoBase64',
+          'customerName', 'customerPhone', 'collateralType',
+          'durationPackage', 'durationDays', 'durationHours',
+          'startTimeMillis', 'endTimeMillis', 'fulfillmentMethod',
+          'codAddress', 'codLatitude', 'codLongitude',
+          'codFee', 'rentalPrice', 'discount', 'totalPrice',
+          'paymentStatus', 'paidAmount', 'bookingStatus', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt <= request.time &&
+        isValidRental(incoming(), userId) &&
+        exists(/databases/$(database)/documents/users/$(userId)/units/$(incoming().unitId));
+
+      allow update: if isOwner(userId) &&
+        isValidId(rentalId) &&
+        isValidRental(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().bookingStatus in ['BOOKED', 'ACTIVE'] &&
+        (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['bookingStatus', 'paymentStatus', 'paidAmount', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['bookingStatus', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'paidAmount', 'updatedAt']))
+        );
+
+      allow delete: if isOwner(userId) && isValidId(rentalId);
+    }
+
+    match /users/{userId}/store_settings/{settingId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(settingId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(settingId) &&
+        incoming().keys().hasAll([
+          'userId', 'storeName', 'storeAddress', 'storePhone',
+          'receiptFooter', 'defaultCodFee', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'storeName', 'storeAddress', 'storePhone',
+          'storeLat', 'storeLng', 'receiptFooter', 'defaultCodFee',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt <= request.time &&
+        isValidStoreSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(settingId) &&
+        isValidStoreSettings(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'storeAddress', 'storePhone',
+          'storeLat', 'storeLng', 'receiptFooter', 'defaultCodFee', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+  }
+}
