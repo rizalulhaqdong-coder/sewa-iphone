@@ -1,0 +1,139 @@
+name: Publish Prebuilt Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'apk-distribution/app-debug.apk'
+      - 'apk-distribution/app-debug.apk.sha256'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-and-publish:
+    name: Validate APK & Publish GitHub Release
+    runs-on: ubuntu-latest
+    env:
+      APP_NAME: 'Sewa iPhone Easy'
+      APPLICATION_ID: 'com.aistudio.sewaiphoneeasy.rzkpvw'
+      APK_PATH: 'apk-distribution/app-debug.apk'
+      SHA_PATH: 'apk-distribution/app-debug.apk.sha256'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate prebuilt APK and SHA-256 checksum
+        id: validate
+        run: |
+          set -euo pipefail
+          if [ ! -f "$APK_PATH" ] || [ ! -s "$APK_PATH" ]; then
+            echo "::error::Prebuilt APK missing or empty at $APK_PATH"
+            exit 1
+          fi
+          if [ ! -f "$SHA_PATH" ]; then
+            echo "::error::Checksum file missing at $SHA_PATH"
+            exit 1
+          fi
+
+          (
+            cd apk-distribution
+            sha256sum -c app-debug.apk.sha256
+          )
+
+          unzip -tq "$APK_PATH"
+
+          APK_SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          APK_BYTES="$(wc -c < "$APK_PATH" | tr -d ' ')"
+          APK_HUMAN="$(ls -lh "$APK_PATH" | awk '{print $5}')"
+
+          {
+            echo "apk_sha256=$APK_SHA256"
+            echo "apk_bytes=$APK_BYTES"
+            echo "apk_human=$APK_HUMAN"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release and upload APK asset
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPO_SLUG: ${{ github.repository }}
+          APK_SHA256: ${{ steps.validate.outputs.apk_sha256 }}
+          APK_BYTES: ${{ steps.validate.outputs.apk_bytes }}
+          APK_HUMAN: ${{ steps.validate.outputs.apk_human }}
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="debug-apk-build-${RUN_NUMBER}-${RUN_ATTEMPT}"
+          RELEASE_URL="https://github.com/${REPO_SLUG}/releases/tag/${RELEASE_TAG}"
+          DIRECT_URL="https://github.com/${REPO_SLUG}/releases/latest/download/app-debug.apk"
+
+          NOTES=$(cat <<EOF
+          Prebuilt Android Debug APK compiled in Google AI Studio native environment.
+
+          - **Application:** ${APP_NAME}
+          - **Application ID:** \`${APPLICATION_ID}\`
+          - **APK Size:** ${APK_HUMAN} (${APK_BYTES} bytes)
+          - **SHA-256:** \`${APK_SHA256}\`
+          - **Direct Download (Latest):** ${DIRECT_URL}
+          EOF
+          )
+
+          gh release create "$RELEASE_TAG" \
+            "$APK_PATH" \
+            --title "${APP_NAME} Debug APK (${RELEASE_TAG})" \
+            --notes "$NOTES" \
+            --latest
+
+          {
+            echo "release_tag=$RELEASE_TAG"
+            echo "release_url=$RELEASE_URL"
+            echo "direct_url=$DIRECT_URL"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Write release summary
+        if: success()
+        env:
+          APK_SHA256: ${{ steps.validate.outputs.apk_sha256 }}
+          APK_BYTES: ${{ steps.validate.outputs.apk_bytes }}
+          APK_HUMAN: ${{ steps.validate.outputs.apk_human }}
+          RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
+          RELEASE_URL: ${{ steps.release.outputs.release_url }}
+          DIRECT_URL: ${{ steps.release.outputs.direct_url }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### APK Release Published
+
+          - **Status:** SUCCESSFUL
+          - **Application:** ${APP_NAME}
+          - **Application ID:** \`${APPLICATION_ID}\`
+          - **Release Tag:** \`${RELEASE_TAG}\`
+          - **APK Size:** ${APK_HUMAN} (${APK_BYTES} bytes)
+          - **SHA-256:** \`${APK_SHA256}\`
+          - **Release Page:** ${RELEASE_URL}
+          - **Direct Download URL:** ${DIRECT_URL}
+          EOF
+
+      - name: Write failure summary
+        if: failure()
+        env:
+          VALIDATE_OUTCOME: ${{ steps.validate.outcome }}
+          RELEASE_OUTCOME: ${{ steps.release.outcome }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ### APK Release Failed
+
+          - **Status:** FAILED
+          - **Validation Step:** ${VALIDATE_OUTCOME}
+          - **Release Step:** ${RELEASE_OUTCOME}
+          - Check workflow logs for checksum, archive verification, or GitHub Release permission diagnostics.
+          EOF
