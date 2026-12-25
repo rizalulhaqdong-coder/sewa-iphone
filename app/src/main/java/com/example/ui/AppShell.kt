@@ -339,6 +339,12 @@ fun MainAppShell(
                             onBookUnitForDay = { unitId, dayMillis ->
                                 viewModel.prefillPosSelection(unitId, dayMillis)
                                 navigateToTab(AppRoute.Pos.route)
+                            },
+                            onCancelBooking = { booking ->
+                                viewModel.updateRentalStatus(booking, com.example.data.BookingStatus.CANCELLED)
+                            },
+                            onDeleteBooking = { booking ->
+                                viewModel.deleteRental(booking)
                             }
                         )
                     }

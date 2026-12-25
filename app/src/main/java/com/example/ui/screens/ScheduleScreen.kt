@@ -23,18 +23,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,13 +71,73 @@ import com.example.util.formatTimeOnly
 fun ScheduleScreen(
     unitsState: UiState<List<IphoneUnit>>,
     rentalsState: UiState<List<RentalTransaction>>,
-    onBookUnitForDay: (unitId: String, dayStartMillis: Long) -> Unit
+    onBookUnitForDay: (unitId: String, dayStartMillis: Long) -> Unit,
+    onCancelBooking: (RentalTransaction) -> Unit = {},
+    onDeleteBooking: (RentalTransaction) -> Unit = {}
 ) {
     val units = (unitsState as? UiState.Success)?.data ?: emptyList()
     val rentals = (rentalsState as? UiState.Success)?.data ?: emptyList()
     val days30 = remember { buildNext30Days() }
     var selectedDayIndex by remember { mutableIntStateOf(0) }
     val selectedDay = days30.getOrElse(selectedDayIndex) { days30.first() }
+    var bookingToCancel by remember { mutableStateOf<RentalTransaction?>(null) }
+    var bookingToDelete by remember { mutableStateOf<RentalTransaction?>(null) }
+
+    bookingToCancel?.let { target ->
+        AlertDialog(
+            onDismissRequest = { bookingToCancel = null },
+            title = { Text("Batalkan Booking?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Booking ${target.invoiceNumber} atas nama ${target.customerName} (${target.unitSeries}) akan dibatalkan. Slot jadwal pada kalender 30 hari akan langsung kembali kosong, sedangkan riwayat nota tetap tersimpan sebagai Dibatalkan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCancelBooking(target)
+                        bookingToCancel = null
+                    },
+                    modifier = Modifier.testTag("confirm_cancel_schedule_booking")
+                ) {
+                    Text("Ya, Batalkan", color = StatusBookedAmber, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookingToCancel = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    bookingToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { bookingToDelete = null },
+            title = { Text("Hapus Jadwal Booking?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Jadwal & nota ${target.invoiceNumber} (${target.customerName} • ${target.unitSeries}) akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteBooking(target)
+                        bookingToDelete = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_schedule_booking")
+                ) {
+                    Text("Hapus Permanen", color = StatusRentedRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { bookingToDelete = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 
     val activeBookingsOnSelectedDay = remember(rentals, selectedDay) {
         rentals.filter { r ->
@@ -280,7 +347,7 @@ fun ScheduleScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     unitBookings.forEach { booking ->
                                         val isActiveNow = booking.bookingStatusEnum == BookingStatus.ACTIVE
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(10.dp))
@@ -288,27 +355,63 @@ fun ScheduleScreen(
                                                     (if (isActiveNow) StatusRentedRose else StatusBookedAmber)
                                                         .copy(alpha = 0.12f)
                                                 )
-                                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${formatTimeOnly(booking.startTimeMillis)} – ${formatTimeOnly(booking.endTimeMillis)} (${booking.durationDisplayText()})",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isActiveNow) StatusRentedRose else StatusBookedAmber
+                                                    )
+                                                    Text(
+                                                        text = "${booking.customerName} • ${if (booking.fulfillmentMethodEnum == FulfillmentMethod.COD) "COD" else "PICK UP"} • ${booking.invoiceNumber}",
+                                                        style = MaterialTheme.typography.bodySmall
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "${formatTimeOnly(booking.startTimeMillis)} – ${formatTimeOnly(booking.endTimeMillis)} (${booking.durationDisplayText()})",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isActiveNow) StatusRentedRose else StatusBookedAmber
-                                                )
-                                                Text(
-                                                    text = "${booking.customerName} • ${if (booking.fulfillmentMethodEnum == FulfillmentMethod.COD) "COD" else "PICK UP"}",
-                                                    style = MaterialTheme.typography.bodySmall
+                                                    text = booking.bookingStatusEnum.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold
                                                 )
                                             }
-                                            Text(
-                                                text = booking.bookingStatusEnum.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = { bookingToCancel = booking },
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    modifier = Modifier.testTag("schedule_cancel_${booking.invoiceNumber}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Close,
+                                                        contentDescription = null,
+                                                        tint = StatusBookedAmber,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Batalkan", color = StatusBookedAmber)
+                                                }
+                                                Spacer(Modifier.width(6.dp))
+                                                IconButton(
+                                                    onClick = { bookingToDelete = booking },
+                                                    modifier = Modifier.testTag("schedule_delete_${booking.invoiceNumber}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.DeleteOutline,
+                                                        contentDescription = "Hapus jadwal booking",
+                                                        tint = StatusRentedRose
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

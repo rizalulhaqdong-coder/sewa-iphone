@@ -444,7 +444,8 @@ class RentalRepository(
         newStatus: BookingStatus,
         newPaymentStatus: PaymentStatus? = null,
         newPaidAmount: Long? = null,
-        hasOtherActiveRentalForUnit: Boolean = false
+        hasOtherActiveRentalForUnit: Boolean = false,
+        shouldUpdateUnitStatus: Boolean = true
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/rentals/${rental.id}"
         return try {
@@ -467,7 +468,7 @@ class RentalRepository(
             val batch = db.batch()
             batch.update(rentalRef, payload)
 
-            if (rental.unitId.isNotBlank()) {
+            if (shouldUpdateUnitStatus && rental.unitId.isNotBlank()) {
                 val unitRef = db.collection("users").document(uid).collection("units").document(rental.unitId)
                 val targetUnitStatus = when (newStatus) {
                     BookingStatus.ACTIVE -> UnitStatus.RENTED
@@ -493,6 +494,43 @@ class RentalRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteRental(
+        rental: RentalTransaction,
+        hasOtherActiveRentalForUnit: Boolean = false,
+        shouldReleaseUnit: Boolean = false
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/rentals/${rental.id}"
+        return try {
+            val uid = requireUserId()
+            require(rental.id.isNotBlank()) { "ID Transaksi tidak valid" }
+            val rentalRef = db.collection("users").document(uid).collection("rentals").document(rental.id)
+            docPath = rentalRef.path
+
+            val batch = db.batch()
+            batch.delete(rentalRef)
+
+            if (shouldReleaseUnit && rental.unitId.isNotBlank()) {
+                val unitRef = db.collection("users").document(uid).collection("units").document(rental.unitId)
+                val targetUnitStatus = if (hasOtherActiveRentalForUnit) UnitStatus.RENTED else UnitStatus.READY
+                batch.update(
+                    unitRef,
+                    mapOf(
+                        "status" to targetUnitStatus.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
             Result.failure(e)
         }
     }

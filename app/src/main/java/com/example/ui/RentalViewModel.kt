@@ -320,10 +320,18 @@ class RentalViewModel(
     ) {
         viewModelScope.launch {
             val allRentals = (rentalsState.value as? UiState.Success)?.data ?: emptyList()
+            val allUnits = (unitsState.value as? UiState.Success)?.data ?: emptyList()
+            val unitExists = allUnits.any { it.id == rental.unitId }
+            val unitIsMaintenance = allUnits.firstOrNull { it.id == rental.unitId }?.unitStatusEnum == UnitStatus.MAINTENANCE
             val hasOtherActive = allRentals.any {
                 it.id != rental.id &&
                     it.unitId == rental.unitId &&
                     it.bookingStatusEnum == BookingStatus.ACTIVE
+            }
+            val shouldUpdateUnit = unitExists && !unitIsMaintenance && when (newStatus) {
+                BookingStatus.ACTIVE -> true
+                BookingStatus.COMPLETED, BookingStatus.CANCELLED -> rental.bookingStatusEnum == BookingStatus.ACTIVE
+                BookingStatus.BOOKED -> false
             }
             _isBusy.value = true
             val res = repository.updateRentalStatus(
@@ -331,13 +339,50 @@ class RentalViewModel(
                 newStatus = newStatus,
                 newPaymentStatus = newPaymentStatus,
                 newPaidAmount = newPaidAmount,
-                hasOtherActiveRentalForUnit = hasOtherActive
+                hasOtherActiveRentalForUnit = hasOtherActive,
+                shouldUpdateUnitStatus = shouldUpdateUnit
             )
             _isBusy.value = false
             res.onSuccess {
-                _feedbackMessage.value = "Status nota ${rental.invoiceNumber}: ${newStatus.label}"
+                _feedbackMessage.value = if (newStatus == BookingStatus.CANCELLED) {
+                    "Booking ${rental.invoiceNumber} dibatalkan, jadwal kembali tersedia"
+                } else {
+                    "Status nota ${rental.invoiceNumber}: ${newStatus.label}"
+                }
             }.onFailure { err ->
                 _feedbackMessage.value = err.localizedMessage ?: "Gagal memperbarui status transaksi"
+            }
+        }
+    }
+
+    fun deleteRental(rental: RentalTransaction) {
+        viewModelScope.launch {
+            val allRentals = (rentalsState.value as? UiState.Success)?.data ?: emptyList()
+            val allUnits = (unitsState.value as? UiState.Success)?.data ?: emptyList()
+            val unitExists = allUnits.any { it.id == rental.unitId }
+            val unitIsMaintenance = allUnits.firstOrNull { it.id == rental.unitId }?.unitStatusEnum == UnitStatus.MAINTENANCE
+            val hasOtherActive = allRentals.any {
+                it.id != rental.id &&
+                    it.unitId == rental.unitId &&
+                    it.bookingStatusEnum == BookingStatus.ACTIVE
+            }
+            val shouldReleaseUnit = unitExists &&
+                !unitIsMaintenance &&
+                rental.bookingStatusEnum == BookingStatus.ACTIVE
+            _isBusy.value = true
+            val res = repository.deleteRental(
+                rental = rental,
+                hasOtherActiveRentalForUnit = hasOtherActive,
+                shouldReleaseUnit = shouldReleaseUnit
+            )
+            _isBusy.value = false
+            res.onSuccess {
+                if (_activeReceiptRental.value?.id == rental.id) {
+                    _activeReceiptRental.value = null
+                }
+                _feedbackMessage.value = "Jadwal booking ${rental.invoiceNumber} berhasil dihapus"
+            }.onFailure { err ->
+                _feedbackMessage.value = err.localizedMessage ?: "Gagal menghapus jadwal booking"
             }
         }
     }

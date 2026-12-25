@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Payments
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,6 +44,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +82,64 @@ fun TransactionsScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<BookingStatus?>(null) }
+    var rentalToCancel by remember { mutableStateOf<RentalTransaction?>(null) }
+    var rentalToDelete by remember { mutableStateOf<RentalTransaction?>(null) }
+
+    rentalToCancel?.let { target ->
+        AlertDialog(
+            onDismissRequest = { rentalToCancel = null },
+            title = { Text("Batalkan Booking?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Booking ${target.invoiceNumber} atas nama ${target.customerName} (${target.unitSeries}) akan dibatalkan. Slot jadwal di kalender 30 hari otomatis kembali tersedia, sementara riwayat nota tetap tercatat sebagai Dibatalkan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.updateRentalStatus(target, BookingStatus.CANCELLED)
+                        rentalToCancel = null
+                    },
+                    modifier = Modifier.testTag("confirm_cancel_nota")
+                ) {
+                    Text("Ya, Batalkan", color = StatusBookedAmber, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rentalToCancel = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    rentalToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { rentalToDelete = null },
+            title = { Text("Hapus Jadwal / Nota?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Jadwal booking dan nota ${target.invoiceNumber} (${target.customerName} • ${target.unitSeries}) akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteRental(target)
+                        rentalToDelete = null
+                    },
+                    modifier = Modifier.testTag("confirm_delete_nota")
+                ) {
+                    Text("Hapus Permanen", color = StatusRentedRose, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { rentalToDelete = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
 
     val filtered = remember(rentals, searchQuery, statusFilter) {
         rentals.filter { r ->
@@ -306,95 +367,100 @@ fun TransactionsScreen(
                                         }
                                     }
 
-                                    // Lifecycle & COD Map Action Buttons
-                                    val isTerminal = rental.bookingStatusEnum == BookingStatus.COMPLETED ||
-                                        rental.bookingStatusEnum == BookingStatus.CANCELLED
-                                    if (!isTerminal || (rental.fulfillmentMethodEnum == FulfillmentMethod.COD && !rental.codAddress.isNullOrBlank())) {
-                                        Spacer(Modifier.height(10.dp))
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            if (rental.bookingStatusEnum == BookingStatus.BOOKED) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        viewModel.updateRentalStatus(rental, BookingStatus.ACTIVE)
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Serahkan Unit")
-                                                }
+                                    // Lifecycle, Cancel, Delete & COD Map Action Buttons
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (rental.bookingStatusEnum == BookingStatus.BOOKED) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.updateRentalStatus(rental, BookingStatus.ACTIVE)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Serahkan Unit")
                                             }
-                                            if (rental.bookingStatusEnum == BookingStatus.ACTIVE || rental.bookingStatusEnum == BookingStatus.BOOKED) {
+                                        }
+                                        if (rental.bookingStatusEnum == BookingStatus.ACTIVE || rental.bookingStatusEnum == BookingStatus.BOOKED) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    viewModel.updateRentalStatus(
+                                                        rental = rental,
+                                                        newStatus = BookingStatus.COMPLETED,
+                                                        newPaymentStatus = PaymentStatus.PAID,
+                                                        newPaidAmount = rental.totalPrice
+                                                    )
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Check, contentDescription = null, tint = StatusReadyGreen, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Selesai & Kembali")
+                                            }
+
+                                            if (remaining > 0) {
                                                 OutlinedButton(
                                                     onClick = {
                                                         viewModel.updateRentalStatus(
                                                             rental = rental,
-                                                            newStatus = BookingStatus.COMPLETED,
+                                                            newStatus = rental.bookingStatusEnum,
                                                             newPaymentStatus = PaymentStatus.PAID,
                                                             newPaidAmount = rental.totalPrice
                                                         )
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Check, contentDescription = null, tint = StatusReadyGreen, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("Selesai & Kembali")
-                                                }
-
-                                                if (remaining > 0) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            viewModel.updateRentalStatus(
-                                                                rental = rental,
-                                                                newStatus = rental.bookingStatusEnum,
-                                                                newPaymentStatus = PaymentStatus.PAID,
-                                                                newPaidAmount = rental.totalPrice
-                                                            )
-                                                        },
-                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                    ) {
-                                                        Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                        Spacer(Modifier.width(4.dp))
-                                                        Text("Lunasi")
-                                                    }
-                                                }
-
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        viewModel.updateRentalStatus(rental, BookingStatus.CANCELLED)
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.Close, contentDescription = null, tint = StatusRentedRose, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Batalkan", color = StatusRentedRose)
+                                                    Text("Lunasi")
                                                 }
                                             }
 
-                                            if (rental.fulfillmentMethodEnum == FulfillmentMethod.COD &&
-                                                (rental.codLatitude != null || !rental.codAddress.isNullOrBlank())
+                                            OutlinedButton(
+                                                onClick = { rentalToCancel = rental },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.testTag("cancel_nota_${rental.invoiceNumber}")
                                             ) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val uri = if (rental.codLatitude != null && rental.codLongitude != null) {
-                                                            Uri.parse("geo:${rental.codLatitude},${rental.codLongitude}?q=${rental.codLatitude},${rental.codLongitude}(${Uri.encode(rental.customerName)})")
-                                                        } else {
-                                                            Uri.parse("geo:0,0?q=${Uri.encode(rental.codAddress ?: "")}")
-                                                        }
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                                    },
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                                ) {
-                                                    Icon(Icons.Filled.Map, contentDescription = null, tint = BrandCyan, modifier = Modifier.size(16.dp))
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text("Rute COD")
-                                                }
+                                                Icon(Icons.Filled.Close, contentDescription = null, tint = StatusBookedAmber, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Batalkan", color = StatusBookedAmber)
                                             }
+                                        }
+
+                                        if (rental.fulfillmentMethodEnum == FulfillmentMethod.COD &&
+                                            (rental.codLatitude != null || !rental.codAddress.isNullOrBlank())
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val uri = if (rental.codLatitude != null && rental.codLongitude != null) {
+                                                        Uri.parse("geo:${rental.codLatitude},${rental.codLongitude}?q=${rental.codLatitude},${rental.codLongitude}(${Uri.encode(rental.customerName)})")
+                                                    } else {
+                                                        Uri.parse("geo:0,0?q=${Uri.encode(rental.codAddress ?: "")}")
+                                                    }
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Filled.Map, contentDescription = null, tint = BrandCyan, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Rute COD")
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = { rentalToDelete = rental },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.testTag("delete_nota_${rental.invoiceNumber}")
+                                        ) {
+                                            Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = StatusRentedRose, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Hapus", color = StatusRentedRose)
                                         }
                                     }
                                 }

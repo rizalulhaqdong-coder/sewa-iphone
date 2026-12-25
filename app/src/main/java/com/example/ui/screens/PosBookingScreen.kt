@@ -594,22 +594,23 @@ fun PosBookingScreen(
                     }
                 }
 
-                Text("Jam Mulai Pengambilan / Antar", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                Text("Jam Mulai Pengambilan / Antar (WIB)", style = MaterialTheme.typography.labelLarge)
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(8, 9, 10, 12, 14, 16, 18, 20, 21).forEach { hr ->
+                    items((4..24).toList(), key = { it }) { hr ->
+                        val displayHour = if (hr == 24) 0 else hr
+                        val hourLabel = "${displayHour.toString().padStart(2, '0')}:00"
                         FilterChip(
                             selected = selectedStartHour == hr,
                             onClick = { selectedStartHour = hr },
-                            label = { Text("${hr.toString().padStart(2, '0')}:00") },
+                            label = { Text(hourLabel) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BrandCyan,
                                 selectedLabelColor = Color.White
-                            )
+                            ),
+                            modifier = Modifier.testTag("start_hour_chip_$hourLabel")
                         )
                     }
                 }
@@ -635,7 +636,7 @@ fun PosBookingScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "${formatDateTime(startTimeMillis)}  →  ${formatDateTime(endTimeMillis)}",
+                        text = "${formatDateTime(startTimeMillis)}  →  ${formatDateTime(endTimeMillis)} WIB",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
